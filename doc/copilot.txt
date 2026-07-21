@@ -1,8 +1,14 @@
-*copilot.txt*  GitHub Copilot - Your AI pair programmer
+*copilot.txt*  ChatGPT authentication for Copilot commands
 
 GETTING STARTED                                 *copilot*
 
-Invoke `:Copilot setup` to authenticate and enable GitHub Copilot.
+Invoke `:Copilot setup` to authenticate with your ChatGPT account.  The command
+uses the official Codex CLI device-code OAuth flow, so no API key is needed and
+usage is associated with your ChatGPT subscription.
+
+This change only handles authentication.  The bundled GitHub Copilot Language
+Server cannot use ChatGPT/Codex OAuth credentials, so inline suggestions will
+continue to require a ChatGPT-compatible backend before they can use this login.
 
 Suggestions are displayed inline and can be accepted by pressing <Tab>.  If
 inline suggestions do not appear to be working, invoke `:Copilot status` to
@@ -17,10 +23,10 @@ COMMANDS                                        *:Copilot*
 :Copilot enable         Re-enable GitHub Copilot after :Copilot disable.
 
                                                 *:Copilot_setup*
-:Copilot setup          Authenticate and enable GitHub Copilot.
+:Copilot setup          Authenticate with ChatGPT using device-code OAuth.
 
                                                 *:Copilot_signout*
-:Copilot signout        Sign out of GitHub Copilot.
+:Copilot signout        Sign out of ChatGPT.
 
                                                 *:Copilot_status*
 :Copilot status         Check if GitHub Copilot is operational for the current
@@ -49,6 +55,20 @@ COMMANDS                                        *:Copilot*
                         |g:copilot_version| to "latest" and restarting.
 
 OPTIONS                                         *copilot-options*
+
+                                                *g:copilot_auth_command*
+g:copilot_auth_command
+                        Command used for ChatGPT OAuth.  It defaults to
+                        `npx --yes @openai/codex`, which downloads the official
+                        Codex CLI when necessary.  To use an installed Codex
+                        binary instead:
+>
+                        let g:copilot_auth_command = ['codex']
+<
+                        The command is invoked as `login --device-auth` for
+                        |:Copilot_setup| and `logout` for |:Copilot_signout|.
+                        Codex owns the resulting credentials, including secure
+                        storage and refresh-token rotation.
 
 g:copilot_version       Specify a version constraint passed to `npx` when
                         running the Copilot Language Server.  By default, this

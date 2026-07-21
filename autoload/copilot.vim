@@ -624,63 +624,31 @@ function! s:commands.status(opts) abort
 endfunction
 
 function! s:commands.signout(opts) abort
-  echo 'Copilot: Signed out'
-  call copilot#Call('signOut', {})
+  call s:CodexAuth(['logout'])
+endfunction
+
+function! s:CodexAuth(args) abort
+  let command = get(g:, 'copilot_auth_command', ['npx', '--yes', '@openai/codex'])
+  if type(command) != v:t_list || empty(command) || type(command[0]) != v:t_string || empty(command[0])
+    echoerr 'Copilot: g:copilot_auth_command must be a non-empty list of command arguments'
+    return v:false
+  endif
+  if !executable(command[0])
+    echoerr 'Copilot: Could not find OAuth client command `' . command[0] . "'. Install Codex or set g:copilot_auth_command"
+    return v:false
+  endif
+
+  redraw!
+  execute '!' . join(map(command + a:args, 'shellescape(v:val)'), ' ')
+  return v:shell_error == 0
 endfunction
 
 function! s:commands.setup(opts) abort
-  let startup_error = copilot#Client().StartupError()
-  if !empty(startup_error)
-      echo 'Copilot: ' . startup_error
-      return
+  if s:CodexAuth(['login', '--device-auth'])
+    echo 'Copilot: Authenticated with your ChatGPT account'
+  else
+    echoerr 'Copilot: ChatGPT authentication failed'
   endif
-
-  let data = copilot#Call('signIn', {})
-
-  if has_key(data, 'verificationUri')
-    let uri = data.verificationUri
-    if has('clipboard')
-      try
-        let @+ = data.userCode
-      catch
-      endtry
-      try
-        let @* = data.userCode
-      catch
-      endtry
-    endif
-    let codemsg = "First copy your one-time code: " . data.userCode . "\n"
-    try
-      if len(&mouse)
-        let mouse = &mouse
-        set mouse=
-      endif
-      if get(a:opts, 'bang')
-        call s:Echo(codemsg . "In your browser, visit " . uri)
-        let request = copilot#Request('signInConfirm', {})
-      else
-        call input(codemsg . "Press ENTER to open GitHub in your browser\n")
-        let request = copilot#Request('workspace/executeCommand', data.command)
-      endif
-      call s:Echo("Waiting for " . data.userCode . " at " . uri . " (could take up to 5 seconds)")
-      call request.Wait()
-    finally
-      if exists('mouse')
-        let &mouse = mouse
-      endif
-    endtry
-    if request.status ==# 'error'
-      return 'echoerr ' . string('Copilot: Authentication failure: ' . request.error.message)
-    else
-      let data = request.result
-    endif
-  elseif get(data, 'status', '') isnot# 'AlreadySignedIn'
-    return 'echoerr ' . string('Copilot: Something went wrong')
-  endif
-
-  let user = get(data, 'user', '<unknown>')
-
-  echo 'Copilot: Authenticated as GitHub user ' . user
 endfunction
 
 let s:commands.auth = s:commands.setup
