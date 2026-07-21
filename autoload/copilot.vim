@@ -17,7 +17,7 @@ endif
 
 function! s:Echo(msg) abort
   if has('nvim') && &cmdheight == 0
-    call v:lua.vim.notify(a:msg, v:null, {'title': 'GitHub Copilot'})
+    call v:lua.vim.notify(a:msg, v:null, {'title': 'ChatGPT'})
   else
     echo a:msg
   endif
@@ -415,7 +415,7 @@ function! copilot#Schedule() abort
     return
   endif
   call s:UpdatePreview()
-  let delay = get(g:, 'copilot_idle_delay', 45)
+  let delay = get(g:, 'copilot_idle_delay', 600)
   call timer_stop(get(g:, '_copilot_timer', -1))
   let g:_copilot_timer = timer_start(delay, function('s:Trigger', [bufnr('')]))
 endfunction
@@ -628,13 +628,13 @@ function! s:commands.signout(opts) abort
 endfunction
 
 function! s:CodexAuth(args) abort
-  let command = get(g:, 'copilot_auth_command', ['npx', '--yes', '@openai/codex'])
+  let command = get(g:, 'copilot_codex_command', ['codex'])
   if type(command) != v:t_list || empty(command) || type(command[0]) != v:t_string || empty(command[0])
-    echoerr 'Copilot: g:copilot_auth_command must be a non-empty list of command arguments'
+    echoerr 'Copilot: g:copilot_codex_command must be a non-empty list of command arguments'
     return v:false
   endif
   if !executable(command[0])
-    echoerr 'Copilot: Could not find OAuth client command `' . command[0] . "'. Install Codex or set g:copilot_auth_command"
+    echoerr 'Copilot: Could not find Codex executable `' . command[0] . "'. Install Codex or set g:copilot_codex_command"
     return v:false
   endif
 
@@ -659,26 +659,13 @@ function! s:commands.help(opts) abort
 endfunction
 
 function! s:commands.version(opts) abort
-  echo 'copilot.vim ' .copilot#client#EditorPluginInfo().version
+  echo 'chatgpt.vim ' .copilot#client#EditorPluginInfo().version
   let editorInfo = copilot#client#EditorInfo()
   echo editorInfo.name . ' ' . editorInfo.version
   if s:Running()
-    let versions = s:client.Request('getVersion', {})
-    if exists('s:client.serverInfo.version')
-      echo s:client.serverInfo.name . ' ' . s:client.serverInfo.version
-    else
-      echo 'GitHub Copilot Language Server ' . versions.Await().version
-    endif
-    if exists('s:client.node_version')
-      echo 'Node.js ' . s:client.node_version
-    else
-      echo 'Node.js ' . substitute(get(versions.Await(), 'runtimeVersion', '?'), '^node/', '', 'g')
-    endif
+    echo get(s:client.serverInfo, 'name', 'ChatGPT Codex')
   else
     echo 'Not running'
-    if exists('s:client.node_version')
-      echo 'Node.js ' . s:client.node_version
-    endif
   endif
   if has('win32')
     echo 'Windows'
@@ -696,35 +683,8 @@ endfunction
 
 function! s:commands.restart(opts) abort
   call s:Stop()
-  echo 'Copilot: Restarting language server'
+  echo 'Copilot: Restarting ChatGPT completion server'
   call s:Start()
-endfunction
-
-function! s:AfterUpgrade(old_version, client) abort
-  if exists('a:client.serverInfo.version')
-    call s:Echo('Copilot: Upgraded language server to ' . a:client.serverInfo.version)
-    let g:copilot_version = '^' . a:client.serverInfo.version
-  else
-    call s:Echo('Copilot: Failed to upgrade language server. Check log for details')
-    let g:copilot_version = a:old_version
-    if a:old_version is v:null
-      unlet g:copilot_version
-    endif
-    call s:Start()
-  endif
-endfunction
-
-function! s:commands.upgrade(opts) abort
-  if exists('s:client.serverInfo.version')
-    echo 'Copilot: Upgrading language server from version ' . s:client.serverInfo.version
-  else
-    echo 'Copilot: Upgrading language server'
-  endif
-  let old_version = get(g:, 'copilot_version', v:null)
-  let g:copilot_version = 'latest'
-  call s:Stop()
-  call s:Start()
-  call s:client.AfterInitialized(function('s:AfterUpgrade', [old_version]))
 endfunction
 
 function! s:commands.disable(opts) abort
@@ -738,41 +698,6 @@ endfunction
 function! s:commands.panel(opts) abort
   if s:VerifySetup()
     return copilot#panel#Open(a:opts)
-  endif
-endfunction
-
-function! s:FmtModel(model) abort
-  return a:model.modelName . ' (' . a:model.id . ')'
-endfunction
-
-function! s:commands.model(opts) abort
-  if !s:VerifySetup()
-    return
-  endif
-  let client = copilot#Client()
-  let response = client.Request('copilot/models', {}).Wait()
-  if response.status ==# 'error'
-    return 'echoerr ' . string('Copilot: Error retrieving completions models: ' . response.error.message)
-  endif
-  let models = filter(response.result, { _, m -> index(m.scopes, 'completion') >= 0 })
-  if len(models) == 0
-    echo 'Copilot: Could not retrieve completions models'
-  elseif len(models) == 1
-    echo 'Copilot: Current/only completions model is ' . s:FmtModel(models[0])
-  else
-    let choices = map(copy(models), { i, m -> (i + 1) . '. ' . s:FmtModel(m) })
-    let choice = inputlist(['Select a completions model:'] + choices)
-    if choice < 1 || choice > len(models)
-      return
-    endif
-    let model = models[choice - 1]
-    if type(get(g:, 'copilot_settings')) != v:t_dict
-      let g:copilot_settings = {}
-    endif
-    let g:copilot_settings.selectedCompletionModel = model.id
-    redraw
-    echo 'Copilot: Set completions model to ' . s:FmtModel(model)
-    call client.DidChangeConfiguration()
   endif
 endfunction
 

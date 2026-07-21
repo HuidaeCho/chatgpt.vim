@@ -2,13 +2,13 @@
 
 GETTING STARTED                                 *copilot*
 
-Invoke `:Copilot setup` to authenticate with your ChatGPT account.  The command
-uses the official Codex CLI device-code OAuth flow, so no API key is needed and
-usage is associated with your ChatGPT subscription.
+Install Codex globally before loading this plugin.  Invoke `:Copilot setup` to
+authenticate with your ChatGPT account.  The command uses the official Codex CLI
+device-code OAuth flow, so no API key is needed and usage is associated with
+your ChatGPT subscription.
 
-This change only handles authentication.  The bundled GitHub Copilot Language
-Server cannot use ChatGPT/Codex OAuth credentials, so inline suggestions will
-continue to require a ChatGPT-compatible backend before they can use this login.
+Inline suggestions are generated through the local Codex app server.  Each
+automatic completion is a Codex request and uses your ChatGPT plan allowance.
 
 Suggestions are displayed inline and can be accepted by pressing <Tab>.  If
 inline suggestions do not appear to be working, invoke `:Copilot status` to
@@ -17,10 +17,10 @@ verify Copilot is enabled and not experiencing any issues.
 COMMANDS                                        *:Copilot*
 
                                                 *:Copilot_disable*
-:Copilot disable        Globally disable GitHub Copilot inline suggestions.
+:Copilot disable        Globally disable ChatGPT inline suggestions.
 
                                                 *:Copilot_enable*
-:Copilot enable         Re-enable GitHub Copilot after :Copilot disable.
+:Copilot enable         Re-enable ChatGPT after :Copilot disable.
 
                                                 *:Copilot_setup*
 :Copilot setup          Authenticate with ChatGPT using device-code OAuth.
@@ -29,16 +29,8 @@ COMMANDS                                        *:Copilot*
 :Copilot signout        Sign out of ChatGPT.
 
                                                 *:Copilot_status*
-:Copilot status         Check if GitHub Copilot is operational for the current
+:Copilot status         Check if ChatGPT completion is operational for the current
                         buffer and report on any issues.
-
-                                                *:Copilot_model*
-:Copilot model          If a preview or other alternate model for completions
-                        is available, provides an interactive interface for
-                        enabling it for the rest of the current Vim/Neovim
-                        session.  Note that typically the number of available
-                        completions models is one, rendering this command
-                        inert.
 
                                                 *:Copilot_panel*
 :Copilot panel          Open a window with up to 10 completions for the
@@ -49,43 +41,23 @@ COMMANDS                                        *:Copilot*
                                                 *:Copilot_version*
 :Copilot version        Show version information.
 
-                                                *:Copilot_upgrade*
-:Copilot upgrade        Upgrade the Copilot Language Server to the latest
-                        version with `npx`.  This works by temporarily setting
-                        |g:copilot_version| to "latest" and restarting.
-
 OPTIONS                                         *copilot-options*
 
-                                                *g:copilot_auth_command*
-g:copilot_auth_command
-                        Command used for ChatGPT OAuth.  It defaults to
-                        `npx --yes @openai/codex`, which downloads the official
-                        Codex CLI when necessary.  To use an installed Codex
-                        binary instead:
+                                                *g:copilot_codex_command*
+g:copilot_codex_command
+                        Command used to run the installed Codex CLI for
+                        authentication and completion requests.  Defaults to
+                        `['codex']`.
 >
-                        let g:copilot_auth_command = ['codex']
+                        let g:copilot_codex_command = ['codex']
 <
-                        The command is invoked as `login --device-auth` for
-                        |:Copilot_setup| and `logout` for |:Copilot_signout|.
-                        Codex owns the resulting credentials, including secure
-                        storage and refresh-token rotation.
+                        Install Codex with `npm install -g @openai/codex`, then
+                        authenticate from Vim/Neovim with |:Copilot_setup|.
 
-g:copilot_version       Specify a version constraint passed to `npx` when
-                        running the Copilot Language Server.  By default, this
-                        is a minor version constraint like "^1.400.0" that
-                        matches a known good version but allows minor version
-                        updates.  You can pin this to a specific version, or
-                        use the special value of "latest" which causes `npx`
-                        to always fetch the latest version at startup.
->
-                        let g:copilot_version = 'latest'
-<
-                        As a special case, setting this to v:false will
-                        disable the use of `npx` and use a static version of
-                        the language server embedded in the plugin.
->
-                        let g:copilot_version = v:false
-<
+                                                *g:copilot_idle_delay*
+g:copilot_idle_delay   Milliseconds to wait after typing before requesting a
+                        completion.  Defaults to 600 to avoid consuming a
+                        Codex request for every keystroke.
                                                 *g:copilot_filetypes*
 g:copilot_filetypes     A dictionary mapping file types to their enabled
                         status.  Most file types are enabled by default, so
@@ -105,7 +77,7 @@ g:copilot_filetypes     A dictionary mapping file types to their enabled
                               \ }
 <
                                                 *b:copilot_enabled*
-b:copilot_enabled       Set to v:false to disable GitHub Copilot for the
+b:copilot_enabled       Set to v:false to disable ChatGPT completion for the
                         current buffer.  Or set to v:true to force enabling
                         it, overriding g:copilot_filetypes.
 
@@ -117,34 +89,6 @@ g:copilot_node_command  Tell Copilot what `node` binary to use with
                         let g:copilot_node_command =
                               \ "~/.nodenv/versions/18.18.0/bin/node"
 <
-                                                *g:copilot_enterprise_uri*
-g:copilot_enterprise_uri
-                        If you are using GitHub Copilot Enterprise, set this
-                        to the URI of your GitHub Enterprise instance.
->
-                        let g:copilot_enterprise_uri = 'https://DOMAIN.ghe.com'
-<
-                                                *g:copilot_proxy*
-g:copilot_proxy         Tell Copilot what proxy server to use.
->
-                        let g:copilot_proxy = 'http://localhost:3128'
-<
-                        If this is not set, Copilot will use the value of
-                        environment variables like $HTTPS_PROXY.
-
-                                                *g:copilot_proxy_strict_ssl*
-g:copilot_proxy_strict_ssl
-                        Corporate proxies sometimes use a man-in-the-middle
-                        SSL certificate which is incompatible with GitHub
-                        Copilot.  To work around this, SSL certificate
-                        verification can be disabled:
->
-                        let g:copilot_proxy_strict_ssl = v:false
-<
-                        You can also tell Node.js to disable SSL verification
-                        by setting the $NODE_TLS_REJECT_UNAUTHORIZED
-                        environment variable to "0".
-
                                                 *g:copilot_workspace_folders*
 g:copilot_workspace_folders
                         A list of "workspace folders" or project roots that

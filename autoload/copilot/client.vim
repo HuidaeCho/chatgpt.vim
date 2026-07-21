@@ -495,14 +495,6 @@ function! copilot#client#LspHandle(id, request) abort
   return s:OnMessage(s:instances[a:id], a:request)
 endfunction
 
-function! s:PackageVersion() abort
-  try
-    return json_decode(join(readfile(s:root . '/copilot-language-server/package.json'))).version
-  catch
-  endtry
-  return ''
-endfunction
-
 function! s:GetCommand(var, default) abort
   let cmd = get(g:, a:var, '')
   if type(cmd) == type('') && !empty(cmd)
@@ -511,50 +503,14 @@ function! s:GetCommand(var, default) abort
   return type(cmd) == v:t_list && !empty(cmd) ? copy(cmd) : a:default
 endfunction
 
-let s:script_name = 'copilot-language-server/dist/language-server.js'
-let s:pkg_name = '@github/copilot-language-server'
+let s:script_name = 'chatgpt-language-server.js'
 function! s:Command() abort
   if !has('nvim-0.8') && v:version < 900
     return [[], [], 'Vim version too old']
   endif
-  let script = s:GetCommand('copilot_command', [])
-  let npx = get(g:, 'copilot_version', get(g:, 'copilot_npx', v:null))
-  if npx is# v:null
-    let npx = empty(script) && !empty(get(g:, 'copilot_npx_command', 1)) ? v:true : v:false
-  endif
-  if type(npx) != v:t_string && !empty(npx)
-    let npx = ''
-  endif
-  if type(npx) == v:t_string
-    if empty(npx)
-      let npx = '^'
-    endif
-    if npx =~# '^\%([~<>=^]\|\d\+\.\|latest$\)'
-      let npx = '@' . npx
-    endif
-    if npx =~# '^@[^/]*$'
-      let npx = s:pkg_name . npx
-    endif
-    if npx =~# '@[~<>=^]\+$'
-      let pkg_version = s:PackageVersion()
-      if pkg_version =~# '^[1-9]'
-        let npx .= pkg_version
-      else
-        let npx = substitute(npx, '@[=~]$', '@^', '') . '1.0.0'
-      endif
-    endif
-    let script = s:GetCommand('copilot_npx_command', ['npx']) + [npx]
-    if !executable(script[0])
-      let script = []
-    endif
-  endif
-  if empty(script)
-    let script = [s:root . '/' . s:script_name]
-  endif
-  if script[0] !~# '\.[cm]\=[jt]s$' && executable(script[0])
-    return [[], script, '']
-  elseif !filereadable(script[0])
-    return [[], [], 'Could not find ' . script[0]]
+  let script = s:root . '/' . s:script_name
+  if !filereadable(script)
+    return [[], [], 'Could not find ' . script]
   endif
   let node = s:GetCommand('copilot_node_command', ['node'])
   if !executable(get(node, 0, ''))
@@ -564,7 +520,11 @@ function! s:Command() abort
       return [[], [], 'Node.js executable `' . get(node, 0, '') . "' not found"]
     endif
   endif
-  return [node, script, '']
+  let codex = s:GetCommand('copilot_codex_command', ['codex'])
+  if !executable(get(codex, 0, ''))
+    return [[], [], 'Codex executable `' . get(codex, 0, '') . "' not found. Install Codex and run :Copilot setup"]
+  endif
+  return [node, [script, '--codex-command', json_encode(codex)], '']
 endfunction
 
 function! s:UrlDecode(str) abort
@@ -583,33 +543,15 @@ function! copilot#client#EditorInfo() abort
 endfunction
 
 function! copilot#client#EditorPluginInfo() abort
-  return {'name': 'copilot.vim', 'version': s:plugin_version}
+  return {'name': 'chatgpt.vim', 'version': s:plugin_version}
 endfunction
 
 function! copilot#client#Settings() abort
-  let settings = {
-        \ 'http': {
-        \   'proxy': get(g:, 'copilot_proxy', v:null),
-        \   'proxyStrictSSL': get(g:, 'copilot_proxy_strict_ssl', v:null)},
-        \ 'github-enterprise': {'uri': get(g:, 'copilot_enterprise_uri', get(g:, 'copilot_auth_provider_url', v:null))},
-        \ }
-  if type(settings.http.proxy) ==# v:t_string && settings.http.proxy =~# '^[^/]\+$'
-    let settings.http.proxy = 'http://' . settings.http.proxy
-  endif
-  if type(get(g:, 'copilot_settings')) == v:t_dict
-    let settings.github = {'copilot': g:copilot_settings}
-  endif
-  if type(get(g:, 'copilot_lsp_settings')) == v:t_dict
-    call extend(settings, g:copilot_lsp_settings)
-  endif
-  return settings
+  return {}
 endfunction
 
 function! s:PostInit(result, instance) abort
-  let a:instance.serverInfo = get(a:result, 'serverInfo', {})
-  if !has_key(a:instance, 'node_version') && has_key(a:result.serverInfo, 'nodeVersion')
-    let a:instance.node_version = a:result.serverInfo.nodeVersion
-  endif
+  let a:instance.serverInfo = get(a:result, 'serverInfo', {'name': 'ChatGPT Codex'})
   call s:FlushAfterInitialized(a:instance)
 endfunction
 
@@ -684,7 +626,7 @@ let s:vim_capabilities = {
 function! copilot#client#New() abort
   let opts = {}
   let instance = {'requests': {},
-        \ 'name': 'GitHub Copilot',
+        \ 'name': 'ChatGPT Codex',
         \ 'progress': {},
         \ 'workspaceFolders': {},
         \ 'after_initialized': [],
