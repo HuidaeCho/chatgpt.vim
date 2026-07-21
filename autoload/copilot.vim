@@ -383,6 +383,8 @@ function! s:HandleTriggerError(state, result) abort
   let a:state.suggestions = []
   let a:state.choice = 0
   let a:state.error = a:result
+  let message = get(a:result, 'message', 'Could not retrieve a ChatGPT completion')
+  call s:Echo('Copilot: ' . message)
   if get(b:, '_copilot') is# a:state
     call s:UpdatePreview()
   endif
@@ -644,6 +646,17 @@ function! s:CodexAuth(args) abort
 endfunction
 
 function! s:commands.setup(opts) abort
+  if has('nvim')
+    let command = get(g:, 'copilot_codex_command', ['codex'])
+    if type(command) != v:t_list || empty(command) || type(command[0]) != v:t_string || empty(command[0]) || !executable(command[0])
+      echoerr 'Copilot: Install Codex or set g:copilot_codex_command'
+      return
+    endif
+    botright new
+    execute 'terminal ' . join(map(command + ['login', '--device-auth'], 'shellescape(v:val)'), ' ')
+    startinsert
+    return
+  endif
   if s:CodexAuth(['login', '--device-auth'])
     echo 'Copilot: Authenticated with your ChatGPT account'
   else
